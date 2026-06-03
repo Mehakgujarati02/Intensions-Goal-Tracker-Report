@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Daily Goals Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: goals
+    description: Daily goal operations
+  - name: reports
+    description: Progress report operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,174 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /goals:
+    get:
+      operationId: listGoals
+      tags: [goals]
+      summary: List goals for a date
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            description: "Date string in YYYY-MM-DD format. Defaults to today."
+      responses:
+        "200":
+          description: List of goals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Goal"
+    post:
+      operationId: createGoal
+      tags: [goals]
+      summary: Create a new goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalInput"
+      responses:
+        "201":
+          description: Created goal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Goal"
+
+  /goals/{id}:
+    patch:
+      operationId: updateGoal
+      tags: [goals]
+      summary: Update a goal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalUpdate"
+      responses:
+        "200":
+          description: Updated goal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Goal"
+        "404":
+          description: Goal not found
+    delete:
+      operationId: deleteGoal
+      tags: [goals]
+      summary: Delete a goal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /goals/{id}/toggle:
+    patch:
+      operationId: toggleGoal
+      tags: [goals]
+      summary: Toggle goal completion
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated goal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Goal"
+        "404":
+          description: Goal not found
+
+  /goals/summary:
+    get:
+      operationId: getDailySummary
+      tags: [goals]
+      summary: Get daily completion summary
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            description: "Date string in YYYY-MM-DD format. Defaults to today."
+      responses:
+        "200":
+          description: Daily summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailySummary"
+
+  /goals/streak:
+    get:
+      operationId: getStreak
+      tags: [goals]
+      summary: Get current completion streak and history for the last 7 days
+      responses:
+        "200":
+          description: Streak and recent history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StreakInfo"
+
+  /reports:
+    get:
+      operationId: listReports
+      tags: [reports]
+      summary: List past progress reports
+      responses:
+        "200":
+          description: List of reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Report"
+
+  /reports/generate:
+    post:
+      operationId: generateReport
+      tags: [reports]
+      summary: Generate or retrieve a progress report for a date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportInput"
+      responses:
+        "200":
+          description: Generated report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +206,142 @@ components:
       required:
         - status
 
+    Goal:
+      type: object
+      required: [id, title, date, completed, priority, category]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        date:
+          type: string
+          description: "YYYY-MM-DD"
+        completed:
+          type: boolean
+        completedAt:
+          type: ["string", "null"]
+        priority:
+          type: string
+          enum: [low, medium, high]
+        category:
+          type: string
+        createdAt:
+          type: string
+
+    GoalInput:
+      type: object
+      required: [title, date]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        date:
+          type: string
+          description: "YYYY-MM-DD"
+        priority:
+          type: string
+          enum: [low, medium, high]
+          default: medium
+        category:
+          type: string
+          default: General
+
+    GoalUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+        priority:
+          type: string
+          enum: [low, medium, high]
+        category:
+          type: string
+
+    DailySummary:
+      type: object
+      required: [date, total, completed, pending, completionRate]
+      properties:
+        date:
+          type: string
+        total:
+          type: integer
+        completed:
+          type: integer
+        pending:
+          type: integer
+        completionRate:
+          type: number
+        byCategory:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryStat"
+
+    CategoryStat:
+      type: object
+      required: [category, total, completed]
+      properties:
+        category:
+          type: string
+        total:
+          type: integer
+        completed:
+          type: integer
+
+    StreakInfo:
+      type: object
+      required: [currentStreak, last7Days]
+      properties:
+        currentStreak:
+          type: integer
+          description: Number of consecutive days with at least one completed goal
+        last7Days:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayProgress"
+
+    DayProgress:
+      type: object
+      required: [date, total, completed, completionRate]
+      properties:
+        date:
+          type: string
+        total:
+          type: integer
+        completed:
+          type: integer
+        completionRate:
+          type: number
+
+    Report:
+      type: object
+      required: [id, date, totalGoals, completedGoals, completionRate, highlights, generatedAt]
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+        totalGoals:
+          type: integer
+        completedGoals:
+          type: integer
+        completionRate:
+          type: number
+        highlights:
+          type: string
+          description: Text summary of the day's accomplishments
+        notes:
+          type: ["string", "null"]
+        generatedAt:
+          type: string
+
+    ReportInput:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          description: "YYYY-MM-DD"
+        notes:
+          type: string
