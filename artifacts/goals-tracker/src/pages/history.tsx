@@ -8,7 +8,7 @@ import {
 import { formatDateString, displayDate } from "@/lib/date";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Calendar } from "@/components/ui/calendar";
-import { CheckCircle2, Circle } from "lucide-react";
+import { CheckCircle2, Circle, Clock, Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function HistoryPage() {
@@ -26,75 +26,104 @@ export default function HistoryPage() {
   );
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-12">
       <header>
-        <h1 className="text-4xl font-serif text-foreground font-medium">History.</h1>
-        <p className="text-muted-foreground mt-2 text-lg">Reflect on your past intentions.</p>
+        <h1 className="text-5xl font-serif text-foreground font-semibold tracking-tight">History.</h1>
+        <p className="text-muted-foreground mt-3 text-xl font-medium">Reflect on your past intentions.</p>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div className="md:col-span-1">
-          <Card className="border-none shadow-md overflow-hidden bg-card/50 backdrop-blur sticky top-6">
-            <CardHeader className="pb-4">
-              <CardTitle className="font-serif">Select Date</CardTitle>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-1">
+          <Card className="border-border/60 shadow-xl overflow-hidden bg-card/80 backdrop-blur-sm sticky top-10 rounded-2xl">
+            <CardHeader className="pb-4 bg-muted/20 border-b border-border/40">
+              <CardTitle className="font-serif text-xl">Select Date</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-4">
               <Calendar
                 mode="single"
                 selected={date}
                 onSelect={(d) => d && setDate(d)}
-                className="rounded-md"
+                className="rounded-xl mx-auto"
                 classNames={{
-                  day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                  day_today: "bg-accent text-accent-foreground",
+                  day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground rounded-lg shadow-sm font-bold",
+                  day_today: "bg-primary/10 text-primary rounded-lg font-bold",
+                  day: "rounded-lg w-9 h-9 hover:bg-muted transition-colors font-medium",
                 }}
               />
             </CardContent>
           </Card>
         </div>
 
-        <div className="md:col-span-2 space-y-6">
-          <Card className="border-none shadow-md overflow-hidden bg-card/50 backdrop-blur">
-            <CardHeader className="bg-muted/30 pb-4 border-b border-border/50 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-xl font-serif">{displayDate(dateStr)}</CardTitle>
-                <CardDescription className="mt-1">
-                  {summary ? `${summary.completed} of ${summary.total} goals completed (${Math.round(summary.completionRate)}%)` : "No activity"}
-                </CardDescription>
+        <div className="lg:col-span-2 space-y-6">
+          <Card className="border-border/60 shadow-xl overflow-hidden bg-card/80 backdrop-blur-sm rounded-2xl">
+            <CardHeader className="bg-gradient-to-r from-primary/10 to-transparent pb-6 border-b border-border/40 flex flex-row items-center justify-between relative overflow-hidden">
+              <div className="absolute right-0 top-0 bottom-0 w-32 bg-gradient-to-l from-primary/5 to-transparent" />
+              <div className="relative z-10 w-full">
+                <CardTitle className="text-3xl font-serif text-foreground">{displayDate(dateStr)}</CardTitle>
+                
+                {summary && summary.total > 0 && (
+                  <div className="mt-4 flex items-center gap-4">
+                    <div className="flex-1 h-2 bg-background rounded-full overflow-hidden shadow-inner border border-border/50">
+                      <div 
+                        className="h-full bg-primary transition-all duration-1000 ease-out"
+                        style={{ width: `${summary.completionRate}%` }}
+                      />
+                    </div>
+                    <span className="font-serif font-bold text-lg text-primary">{Math.round(summary.completionRate)}%</span>
+                  </div>
+                )}
               </div>
             </CardHeader>
-            <CardContent className="p-4">
+            <CardContent className="p-5">
               {isLoading ? (
-                <div className="py-8 text-center text-muted-foreground">Loading history...</div>
+                <div className="py-16 text-center text-muted-foreground font-medium">Loading history...</div>
               ) : goals.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
-                    <Circle className="w-6 h-6 text-muted-foreground/40" />
+                <div className="py-20 text-center text-muted-foreground flex flex-col items-center">
+                  <div className="w-20 h-20 rounded-full bg-muted/50 flex items-center justify-center mb-6 shadow-sm border border-border">
+                    <Clock className="w-10 h-10 text-muted-foreground/40" strokeWidth={1.5} />
                   </div>
-                  <p>No intentions recorded for this day.</p>
+                  <p className="font-serif text-2xl text-foreground mb-2">A quiet day.</p>
+                  <p className="text-lg">No intentions were recorded for this date.</p>
                 </div>
               ) : (
-                <ul className="space-y-2">
+                <ul className="space-y-3">
                   {goals.map((goal) => (
                     <li 
                       key={goal.id} 
                       className={cn(
-                        "flex items-center gap-4 p-4 rounded-xl border border-border/50",
-                        goal.completed ? "bg-muted/20" : "bg-background"
+                        "flex items-center gap-5 p-5 rounded-2xl border transition-all duration-300",
+                        goal.completed ? "bg-muted/40 border-border/30 shadow-sm" : "bg-background border-border shadow-md"
                       )}
                     >
                       {goal.completed ? (
-                        <CheckCircle2 className="w-6 h-6 text-primary shrink-0" />
+                        <CheckCircle2 className="w-7 h-7 text-primary shrink-0" strokeWidth={2.5} />
                       ) : (
-                        <Circle className="w-6 h-6 text-muted-foreground/30 shrink-0" />
+                        <Circle className="w-7 h-7 text-muted-foreground/30 shrink-0" strokeWidth={2.5} />
                       )}
-                      <div>
+                      <div className="flex flex-col flex-1">
                         <span className={cn(
-                          "text-[15px]",
-                          goal.completed ? "text-muted-foreground" : "font-medium text-foreground"
+                          "text-lg",
+                          goal.completed ? "text-muted-foreground line-through" : "font-semibold text-foreground"
                         )}>
                           {goal.title}
                         </span>
+                        
+                        {/* Meta info row */}
+                        <div className="flex items-center gap-3 mt-2">
+                          {goal.category && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/50 px-2 py-0.5 rounded-full border border-border/50">
+                              <Tag className="w-3 h-3" />
+                              {goal.category}
+                            </span>
+                          )}
+                          
+                          {goal.completed && goal.updatedAt && (
+                            <span className="text-xs text-muted-foreground/70 font-medium flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {new Date(goal.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </li>
                   ))}
