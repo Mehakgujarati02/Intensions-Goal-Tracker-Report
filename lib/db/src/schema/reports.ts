@@ -4,7 +4,8 @@ import { z } from "zod/v4";
 
 export const reportsTable = pgTable("reports", {
   id: serial("id").primaryKey(),
-  date: text("date").notNull().unique(),
+  userId: text("user_id").notNull(),
+  date: text("date").notNull(),
   totalGoals: integer("total_goals").notNull().default(0),
   completedGoals: integer("completed_goals").notNull().default(0),
   completionRate: real("completion_rate").notNull().default(0),

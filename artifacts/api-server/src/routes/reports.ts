@@ -1,14 +1,17 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db, goalsTable, reportsTable } from "@workspace/db";
 import { GenerateReportBody } from "@workspace/api-zod";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-router.get("/reports", async (_req, res): Promise<void> => {
+router.get("/reports", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const reports = await db
     .select()
     .from(reportsTable)
+    .where(eq(reportsTable.userId, userId))
     .orderBy(reportsTable.date);
 
   res.json(
@@ -19,7 +22,8 @@ router.get("/reports", async (_req, res): Promise<void> => {
   );
 });
 
-router.post("/reports/generate", async (req, res): Promise<void> => {
+router.post("/reports/generate", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const parsed = GenerateReportBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -28,7 +32,9 @@ router.post("/reports/generate", async (req, res): Promise<void> => {
 
   const { date, notes } = parsed.data;
 
-  const goals = await db.select().from(goalsTable).where(eq(goalsTable.date, date));
+  const goals = await db.select().from(goalsTable).where(
+    and(eq(goalsTable.date, date), eq(goalsTable.userId, userId))
+  );
   const totalGoals = goals.length;
   const completedGoals = goals.filter((g) => g.completed).length;
   const completionRate = totalGoals > 0 ? Math.round((completedGoals / totalGoals) * 100) / 100 : 0;
@@ -48,19 +54,21 @@ router.post("/reports/generate", async (req, res): Promise<void> => {
     highlights = `${pct}% completion rate on ${date}. Completed: ${completedTitles.join(", ")}. Pending: ${pendingTitles.join(", ")}.`;
   }
 
-  const [existing] = await db.select().from(reportsTable).where(eq(reportsTable.date, date));
+  const [existing] = await db.select().from(reportsTable).where(
+    and(eq(reportsTable.date, date), eq(reportsTable.userId, userId))
+  );
 
   let report;
   if (existing) {
     [report] = await db
       .update(reportsTable)
       .set({ totalGoals, completedGoals, completionRate, highlights, notes: notes ?? existing.notes, generatedAt: new Date() })
-      .where(eq(reportsTable.date, date))
+      .where(and(eq(reportsTable.date, date), eq(reportsTable.userId, userId)))
       .returning();
   } else {
     [report] = await db
       .insert(reportsTable)
-      .values({ date, totalGoals, completedGoals, completionRate, highlights, notes: notes ?? null })
+      .values({ userId, date, totalGoals, completedGoals, completionRate, highlights, notes: notes ?? null })
       .returning();
   }
 

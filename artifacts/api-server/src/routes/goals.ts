@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db, goalsTable } from "@workspace/db";
 import {
   ListGoalsQueryParams,
@@ -10,14 +10,18 @@ import {
   ToggleGoalParams,
   GetDailySummaryQueryParams,
 } from "@workspace/api-zod";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-router.get("/goals/summary", async (req, res): Promise<void> => {
+router.get("/goals/summary", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const query = GetDailySummaryQueryParams.safeParse(req.query);
   const date = query.success && query.data.date ? query.data.date : new Date().toISOString().slice(0, 10);
 
-  const goals = await db.select().from(goalsTable).where(eq(goalsTable.date, date));
+  const goals = await db.select().from(goalsTable).where(
+    and(eq(goalsTable.date, date), eq(goalsTable.userId, userId))
+  );
 
   const total = goals.length;
   const completed = goals.filter((g) => g.completed).length;
@@ -26,22 +30,18 @@ router.get("/goals/summary", async (req, res): Promise<void> => {
 
   const categoryMap: Record<string, { total: number; completed: number }> = {};
   for (const goal of goals) {
-    if (!categoryMap[goal.category]) {
-      categoryMap[goal.category] = { total: 0, completed: 0 };
-    }
+    if (!categoryMap[goal.category]) categoryMap[goal.category] = { total: 0, completed: 0 };
     categoryMap[goal.category].total++;
     if (goal.completed) categoryMap[goal.category].completed++;
   }
 
-  const byCategory = Object.entries(categoryMap).map(([category, stats]) => ({
-    category,
-    ...stats,
-  }));
+  const byCategory = Object.entries(categoryMap).map(([category, stats]) => ({ category, ...stats }));
 
   res.json({ date, total, completed, pending, completionRate, byCategory });
 });
 
-router.get("/goals/streak", async (_req, res): Promise<void> => {
+router.get("/goals/streak", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const today = new Date();
   const last7Days: { date: string; total: number; completed: number; completionRate: number }[] = [];
 
@@ -49,7 +49,9 @@ router.get("/goals/streak", async (_req, res): Promise<void> => {
     const d = new Date(today);
     d.setDate(d.getDate() - i);
     const dateStr = d.toISOString().slice(0, 10);
-    const goals = await db.select().from(goalsTable).where(eq(goalsTable.date, dateStr));
+    const goals = await db.select().from(goalsTable).where(
+      and(eq(goalsTable.date, dateStr), eq(goalsTable.userId, userId))
+    );
     const total = goals.length;
     const completed = goals.filter((g) => g.completed).length;
     last7Days.push({
@@ -64,7 +66,9 @@ router.get("/goals/streak", async (_req, res): Promise<void> => {
   const checkDate = new Date(today);
   while (true) {
     const dateStr = checkDate.toISOString().slice(0, 10);
-    const goals = await db.select().from(goalsTable).where(eq(goalsTable.date, dateStr));
+    const goals = await db.select().from(goalsTable).where(
+      and(eq(goalsTable.date, dateStr), eq(goalsTable.userId, userId))
+    );
     if (goals.length === 0 || !goals.some((g) => g.completed)) break;
     currentStreak++;
     checkDate.setDate(checkDate.getDate() - 1);
@@ -74,14 +78,15 @@ router.get("/goals/streak", async (_req, res): Promise<void> => {
   res.json({ currentStreak, last7Days });
 });
 
-router.get("/goals", async (req, res): Promise<void> => {
+router.get("/goals", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const query = ListGoalsQueryParams.safeParse(req.query);
   const date = query.success && query.data.date ? query.data.date : new Date().toISOString().slice(0, 10);
 
   const goals = await db
     .select()
     .from(goalsTable)
-    .where(eq(goalsTable.date, date))
+    .where(and(eq(goalsTable.date, date), eq(goalsTable.userId, userId)))
     .orderBy(goalsTable.createdAt);
 
   res.json(
@@ -93,7 +98,8 @@ router.get("/goals", async (req, res): Promise<void> => {
   );
 });
 
-router.post("/goals", async (req, res): Promise<void> => {
+router.post("/goals", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const parsed = CreateGoalBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -103,6 +109,7 @@ router.post("/goals", async (req, res): Promise<void> => {
   const [goal] = await db
     .insert(goalsTable)
     .values({
+      userId,
       title: parsed.data.title,
       date: parsed.data.date,
       priority: parsed.data.priority ?? "medium",
@@ -118,7 +125,8 @@ router.post("/goals", async (req, res): Promise<void> => {
   });
 });
 
-router.patch("/goals/:id/toggle", async (req, res): Promise<void> => {
+router.patch("/goals/:id/toggle", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const params = ToggleGoalParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -128,7 +136,7 @@ router.patch("/goals/:id/toggle", async (req, res): Promise<void> => {
   const [existing] = await db
     .select()
     .from(goalsTable)
-    .where(eq(goalsTable.id, params.data.id));
+    .where(and(eq(goalsTable.id, params.data.id), eq(goalsTable.userId, userId)));
 
   if (!existing) {
     res.status(404).json({ error: "Goal not found" });
@@ -138,11 +146,8 @@ router.patch("/goals/:id/toggle", async (req, res): Promise<void> => {
   const newCompleted = !existing.completed;
   const [goal] = await db
     .update(goalsTable)
-    .set({
-      completed: newCompleted,
-      completedAt: newCompleted ? new Date() : null,
-    })
-    .where(eq(goalsTable.id, params.data.id))
+    .set({ completed: newCompleted, completedAt: newCompleted ? new Date() : null })
+    .where(and(eq(goalsTable.id, params.data.id), eq(goalsTable.userId, userId)))
     .returning();
 
   res.json({
@@ -152,7 +157,8 @@ router.patch("/goals/:id/toggle", async (req, res): Promise<void> => {
   });
 });
 
-router.patch("/goals/:id", async (req, res): Promise<void> => {
+router.patch("/goals/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const params = UpdateGoalParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -173,7 +179,7 @@ router.patch("/goals/:id", async (req, res): Promise<void> => {
   const [goal] = await db
     .update(goalsTable)
     .set(updateData)
-    .where(eq(goalsTable.id, params.data.id))
+    .where(and(eq(goalsTable.id, params.data.id), eq(goalsTable.userId, userId)))
     .returning();
 
   if (!goal) {
@@ -188,7 +194,8 @@ router.patch("/goals/:id", async (req, res): Promise<void> => {
   });
 });
 
-router.delete("/goals/:id", async (req, res): Promise<void> => {
+router.delete("/goals/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as string;
   const params = DeleteGoalParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -197,7 +204,7 @@ router.delete("/goals/:id", async (req, res): Promise<void> => {
 
   const [goal] = await db
     .delete(goalsTable)
-    .where(eq(goalsTable.id, params.data.id))
+    .where(and(eq(goalsTable.id, params.data.id), eq(goalsTable.userId, userId)))
     .returning();
 
   if (!goal) {
